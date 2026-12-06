@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DC Circuit Simulator</title>
+<style>
+  /* ===================================================================
+     GLOBAL LAYOUT
+     =================================================================== */
+  :root {
+    --bg:        #0b1220;
+    --panel:     #111c2e;
+    --panel-2:   #17243a;
+    --border:    #24344f;
+    --text:      #e2e8f0;
+    --muted:     #8b9ab3;
+    --accent:    #38bdf8;
+    --wire:      #cbd5e1;
+    --ok:        #4ade80;
+    --err:       #f87171;
+    --warn:      #fbbf24;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex: 0 0 auto;
+  }
+  header h1 {
+    font-size: 16px;
+    margin: 0;
+    letter-spacing: .3px;
+    white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+
+  button {
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #1f3050; }
+  button.primary {
+    background: #0e7490;
+    border-color: #0891b2;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #0891b2; }
+  button.danger {
+    background: #7f1d1d;
+    border-color: #991b1b;
+  }
+  button.danger:hover { background: #991b1b; }
+
+  /* ---------- Main 3-column layout ---------- */
+  main {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+  }
+
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+    flex: 0 0 210px;
+  }
+  aside.results-panel {
+    flex: 0 0 330px;
+    border-right: none;
+    border-left: 1px solid var(--border);
+  }
+
+  aside h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  aside h2:not(:first-child) { margin-top: 18px; }
+
+  /* ---------- Tool buttons ---------- */
+  .tool-grid { display: flex; flex-direction: column; gap: 6px; }
+
+  .tool {
+    text-align: left;
+    width: 100%;
+    padding: 8px 10px;
+  }
+  .tool.active {
+    border-color: var(--accent);
+    background: #0e3a52;
+    color: #e0f2fe;
+  }
+
+  /* ---------- Workspace ---------- */
+  .workspace {
+    flex: 1 1 auto;
+    overflow: auto;
+    background: var(--bg);
+    min-width: 0;
+  }
+  #svg {
+    display: block;
+    margin: 0 auto;
+    cursor: default;
+    user-select: none;
+  }
+
+  /* ---------- SVG styling ---------- */
+  .lead          { stroke: var(--wire); stroke-width: 3; stroke-linecap: round; fill: none; }
+  .sym-body      { fill: #0b1220; stroke: var(--accent); stroke-width: 2.5; }
+  .sym-text      { fill: var(--accent); font-size: 15px; font-weight: 700; font-family: system-ui, sans-serif; }
+  .comp-label    { fill: var(--muted); font-size: 12px; font-family: ui-monospace, "Cascadia Code", monospace; pointer-events: none; }
+  .terminal      { fill: #0b1220; stroke: var(--accent); stroke-width: 2; cursor: crosshair; }
+  .terminal:hover, .terminal.hot { fill: var(--accent); }
+  .terminal-pending { fill: none; stroke: var(--warn); stroke-width: 2.5; pointer-events: none; }
+  .wire-line     { fill: none; stroke: var(--wire); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .wire-line.selected { stroke: var(--accent); stroke-width: 4.5; }
+  .wire-hit      { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; cursor: pointer; }
+  .wire-preview  { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 7 5; pointer-events: none; }
+  .component.selected .sym-body { stroke: var(--warn); }
+  .component.selected .lead     { stroke: var(--warn); }
+
+  /* ---------- Properties panel ---------- */
+  #props h3 {
+    font-size: 13px;
+    margin: 0 0 10px;
+    color: var(--accent);
+  }
+  #props .muted { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .field { margin-bottom: 10px; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+  }
+  .input-row { display: flex; align-items: center; gap: 6px; }
+  .input-row input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .input-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .unit { color: var(--muted); font-size: 13px; }
+  .readonly {
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel-2);
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0 0 10px; }
+
+  /* ---------- Results panel ---------- */
+  #results { font-size: 12.5px; }
+  #results h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin: 16px 0 6px;
+  }
+  #results table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: ui-monospace, "Cascadia Code", monospace;
+    font-size: 11.5px;
+  }
+  #results th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  #results td {
+    padding: 4px 6px;
+    border-bottom: 1px solid #1a2740;
+    vertical-align: top;
+  }
+  #results td.num { color: var(--accent); white-space: nowrap; }
+  #results td.small { color: var(--muted); font-size: 10.5px; }
+
+  .msg {
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .msg ul { margin: 4px 0 0; padding-left: 18px; }
+  .msg.ok   { background: #052e1a; border: 1px solid #166534; color: #86efac; }
+  .msg.warn { background: #331f04; border: 1px solid #92400e; color: #fcd34d; }
+  .msg.error{ background: #3a0d0d; border: 1px solid #991b1b; color: #fca5a5; }
+
+  .tag {
+    display: inline-block;
+    background: #1e3a5f;
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 9.5px;
+    vertical-align: middle;
+  }
+
+  /* ---------- Status bar ---------- */
+  footer {
+    flex: 0 0 auto;
+    padding: 6px 16px;
+    font-size: 12px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    min-height: 28px;
+  }
+  footer.ok   { color: var(--ok); }
+  footer.error{ color: var(--err); }
+</style>
+</head>
+
+<body>
+
+<!-- ================= HEADER ================= -->
+<header>
+  <h1>⚡ DC Circuit Simulator</h1>
+  <div class="spacer"></div>
+  <button id="exampleBtn">Load Example</button>
+  <button id="clearBtn" class="danger">Clear All</button>
+  <button id="runBtn" class="primary">▶ Run Simulation</button>
+</header>
+
+<!-- ================= MAIN ================= -->
+<main>
+
+  <!-- ---------- LEFT: tools + properties ---------- -->
+  <aside>
+    <h2>Tools</h2>
+    <div class="tool-grid" id="toolButtons">
+      <button class="tool active" data-tool="select">↖ Select</button>
+      <button class="tool" data-tool="wire">〰 Wire</button>
+      <button class="tool" data-tool="vsource" draggable="true">🔋 Voltage source</button>
+      <button class="tool" data-tool="resistor" draggable="true">▭ Resistor</button>
+      <button class="tool" data-tool="ground" draggable="true">⏚ Ground</button>
+      <button class="tool" data-tool="delete">🗑 Delete</button>
+    </div>
+
+    <h2>Properties</h2>
+    <div id="props"></div>
+  </aside>
+
+  <!-- ---------- CENTER: workspace ---------- -->
+  <section class="workspace">
+    <svg id="svg" width="1200" height="800" viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#16233a" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect id="gridRect" x="0" y="0" width="1200" height="800" fill="url(#gridPattern)"/>
+      <g id="wireLayer"></g>
+      <g id="compLayer"></g>
+      <g id="overlayLayer"></g>
+    </svg>
+  </section>
+
+  <!-- ---------- RIGHT: results ---------- -->
+  <aside class="results-panel">
+    <h2>Simulation Results</h2>
+    <div id="results"></div>
+  </aside>
+
+</main>
+
+<!-- ================= STATUS ================= -->
+<footer id="status">Ready.</footer>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   SECTION A — CONSTANTS AND COMPONENT DEFINITIONS
+   ========================================================================= */
+
+const GRID = 40;                // pixels per grid cell
+const COLS = 30;                // grid columns
+const ROWS = 20;                // grid rows
+const WIDTH = COLS * GRID;      // 1200 px
+const HEIGHT = ROWS * GRID;     // 800 px
+
+const SVGNS = "http://www.w3.org/2000/svg";
+
+/**
+ * Every supported component type is described here.
+ *  - terminals: connection points, given as an offset (dx, dy) in GRID units
+ *               relative to the component origin, plus the direction the lead
+ *               faces (used for tidy wire routing).
+ *  - footprint: grid cells the component occupies (used to prevent overlaps).
+ */
+const DEFS = {
+  vsource: {
+    label: "DC Voltage Source",
+    prefix: "V",
+    unit: "V",
+    defaultValue: 10,
+    centerDx: 1, centerDy: 0,
+    footprint: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }, { dx: 2, dy: 0 }],
+    terminals: [
+      { dx: 0, dy: 0, dir: { x: -1, y: 0 }, label: "\u2212" },  // terminal 0 = minus
+      { dx: 2, dy: 0, dir: { x:  1, y: 0 }, label: "+" }        // terminal 1 = plus
+    ]
+  },
+  resistor: {
+    label: "Resistor",
+    prefix: "R",
+    unit: "\u03A9",
+    defaultValue: 1000,
+    centerDx: 1, centerDy: 0,
+    footprint: [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }, { dx: 2, dy: 0 }],
+    terminals: [
+      { dx: 0, dy: 0, dir: { x: -1, y: 0 }, label: "a" },
+      { dx: 2, dy: 0, dir: { x:  1, y: 0 }, label: "b" }
+    ]
+  },
+  ground: {
+    label: "Ground (0 V reference)",
+    prefix: "GND",
+    unit: "",
+    defaultValue: null,
+    centerDx: 0, centerDy: 0,
+    footprint: [{ dx: 0, dy: 0 }],
+    terminals: [
+      { dx: 0, dy: 0, dir: { x: 0, y: -1 }, label: "" }
+    ]
+  }
+};
+
+
+/* =========================================================================
+   SECTION B — APPLICATION STATE
+   ========================================================================= */
+
+const state = {
+  components: [],      // { id, type, gx, gy, name, value }
+  wires: [],           // { id, from: "c1:0", to: "c2:1" }
+
+  nextCompId: 1,
+  nextWireId: 1,
+  counters: { vsource: 0, resistor: 0, ground: 0 },
+
+  tool: "select",      // "select" | "wire" | "delete" | "vsource" | "resistor" | "ground"
+  selected: null,      // { kind: "component" | "wire", id }
+  pendingTerminal: null,   // terminal key waiting for its partner
+  mouse: null,             // current mouse position in SVG coordinates
+
+  lastResult: null
+};
+
+
+/* =========================================================================
+   SECTION C — SMALL UTILITIES
+   ========================================================================= */
+
+/** Create an SVG element with attributes. */
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(SVGNS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+/** Escape text that goes into innerHTML. */
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, ch =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+/** Format a number with an SI prefix and a unit, e.g. 0.005 A -> "5 mA". */
+function fmtUnit(value, unit, digits) {
+  digits = digits === undefined ? 4 : digits;
+  if (!isFinite(value)) return "\u2014";
+  if (Math.abs(value) < 1e-12) return "0 " + unit;
+
+  const abs = Math.abs(value);
+  const table = [
+    [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+    [1e-3, "m"], [1e-6, "\u00B5"], [1e-9, "n"], [1e-12, "p"]
+  ];
+  for (const [factor, prefix] of table) {
+    if (abs >= factor) {
+      const v = value / factor;
+      return Number(v.toFixed(digits)).toString() + " " + prefix + unit;
+    }
+  }
+  return value.toExponential(2) + " " + unit;
+}
+
+/** Readable label for a terminal key, e.g. "c2:1" -> "R1.b". */
+function terminalLabel(key) {
+  const parts = key.split(":");
+  const comp = compById(parts[0]);
+  if (!comp) return key;
+  const t = DEFS[comp.type].terminals[Number(parts[1])];
+  return t && t.label ? comp.name + "." + t.label : comp.name;
+}
+
+function compById(id) {
+  return state.components.find(c => c.id === id);
+}
+
+function setStatus(msg, kind) {
+  const el = document.getElementById("status");
+  el.textContent = msg;
+  el.className = kind || "";
+}
+
+
+/* =========================================================================
+   SECTION D — UNION-FIND (used to group terminals into electrical nodes)
+   ========================================================================= */
+
+class UnionFind {
+  constructor() { this.parent = new Map(); }
+
+  makeSet(x) {
+    if (!this.parent.has(x)) this.parent.set(x, x);
+  }
+
+  has(x) { return this.parent.has(x); }
+
+  find(x) {
+    let root = x;
+    while (this.parent.get(root) !== root) root = this.parent.get(root);
+    // path compression
+    while (this.parent.get(x) !== root) {
+      const next = this.parent.get(x);
+      this.parent.set(x, root);
+      x = next;
+    }
+    return root;
+  }
+
+  union(a, b) {
+    const ra = this.find(a), rb = this.find(b);
+    if (ra !== rb) this.parent.set(ra, rb);
+  }
+}
+
+
+/* =========================================================================
+   SECTION E — GEOMETRY HELPERS
+   ========================================================================= */
+
+/** Absolute pixel position + direction of a terminal key. */
+function terminalInfo(key) {
+  const parts = key.split(":");
+  const comp = compById(parts[0]);
+  if (!comp) return null;
+  const t = DEFS[comp.type].terminals[Number(parts[1])];
+  if (!t) return null;
+  return {
+    pos: { x: (comp.gx + t.dx) * GRID, y: (comp.gy + t.dy) * GRID },
+    dir: t.dir
+  };
+}
+
+/** Set of "gx,gy" strings currently taken by any component footprint. */
+function occupiedCells() {
+  const set = new Set();
+  for (const c of state.components) {
+    for (const f of DEFS[c.type].footprint) {
+      set.add((c.gx + f.dx) + "," + (c.gy + f.dy));
+    }
+  }
+  return set;
+}
+
+/**
+ * Route a wire between two terminals using only horizontal / vertical
+ * segments so the schematic stays readable.
+ */
+function routeWire(p1, d1, p2, d2) {
+  const pts = [p1];
+  const h1 = d1.x !== 0;
+  const h2 = d2.x !== 0;
+  const sameY = Math.abs(p1.y - p2.y) < 0.5;
+  const sameX = Math.abs(p1.x - p2.x) < 0.5;
+
+  if (sameY && h1 && h2) return [p1, p2];
+  if (sameX && !h1 && !h2) return [p1, p2];
+
+  if (h1 && h2) {
+    const mx = (p1.x + p2.x) / 2;
+    pts.push({ x: mx, y: p1.y }, { x: mx, y: p2.y });
+  } else if (h1 && !h2) {
+    pts.push({ x: p2.x, y: p1.y });
+  } else if (!h1 && h2) {
+    pts.push({ x: p1.x, y: p2.y });
+  } else {
+    const my = (p1.y + p2.y) / 2;
+    pts.push({ x: p1.x, y: my }, { x: p2.x, y: my });
+  }
+  pts.push(p2);
+  return pts;
+}
+
+function pathData(points) {
+  return "M " + points.map(p => p.x + " " + p.y).join(" L ");
+}
+
+/** Convert a mouse event to SVG user coordinates. */
+function svgPoint(evt) {
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX;
+  pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+
+/* =========================================================================
+   SECTION F — MODEL MUTATIONS
+   ========================================================================= */
+
+function newComponent(type, gx, gy) {
+  const def = DEFS[type];
+  state.counters[type]++;
+  const c = {
+    id: "c" + (state.nextCompId++),
+    type: type,
+    gx: gx,
+    gy: gy,
+    name: def.prefix + state.counters[type],
+    value: def.defaultValue
+  };
+  state.components.push(c);
+  return c;
+}
+
+function addWire(fromKey, toKey) {
+  if (fromKey === toKey) return null;
+  // do not duplicate an existing connection
+  const exists = state.wires.some(w =>
+    (w.from === fromKey && w.to === toKey) || (w.from === toKey && w.to === fromKey));
+  if (exists) return null;
+
+  const w = { id: "w" + (state.nextWireId++), from: fromKey, to: toKey };
+  state.wires.push(w);
+  return w;
+}
+
+function deleteComponent(id) {
+  state.components = state.components.filter(c => c.id !== id);
+  // remove every wire that touched one of its terminals
+  state.wires = state.wires.filter(w =>
+    !w.from.startsWith(id + ":") && !w.to.startsWith(id + ":"));
+  if (state.selected && state.selected.kind === "component" && state.selected.id === id) {
+    state.selected = null;
+  }
+  state.pendingTerminal = null;
+  refresh();
+  clearResults();
+}
+
+function deleteWire(id) {
+  state.wires = state.wires.filter(w => w.id !== id);
+  if (state.selected && state.selected.kind === "wire" && state.selected.id === id) {
+    state.selected = null;
+  }
+  refresh();
+  clearResults();
+}
+
+/** Try to place a component so that its centre lands on (gx, gy). */
+function placeComponent(type, gx, gy) {
+  const def = DEFS[type];
+  gx -= def.centerDx;
+  gy -= def.centerDy;
+
+  const cells = def.footprint.map(f => ({ x: gx + f.dx, y: gy + f.dy }));
+
+  for (const cell of cells) {
+    if (cell.x < 0 || cell.x >= COLS || cell.y < 0 || cell.y >= ROWS) {
+      setStatus("Cannot place component: it would fall outside the workspace.", "error");
+      return;
+    }
+  }
+
+  const taken = occupiedCells();
+  for (const cell of cells) {
+    if (taken.has(cell.x + "," + cell.y)) {
+      setStatus("Cannot place component: that space is already occupied.", "error");
+      return;
+    }
+  }
+
+  const c = newComponent(type, gx, gy);
+  state.selected = { kind: "component", id: c.id };
+  state.pendingTerminal = null;
+  setStatus("Placed " + c.name + " (" + def.label + ").", "ok");
+  refresh();
+  clearResults();
+}
+
+
+/* =========================================================================
+   SECTION G — RENDERING
+   ========================================================================= */
+
+const svg         = document.getElementById("svg");
+const wireLayer   = document.getElementById("wireLayer");
+const compLayer   = document.getElementById("compLayer");
+const overlayLayer= document.getElementById("overlayLayer");
+
+function isSelected(kind, id) {
+  return state.selected && state.selected.kind === kind && state.selected.id === id;
+}
+
+function render() {
+  wireLayer.innerHTML = "";
+  compLayer.innerHTML = "";
+
+  // ---- wires (drawn below components) ----
+  for (const w of state.wires) {
+    const a = terminalInfo(w.from);
+    const b = terminalInfo(w.to);
+    if (!a || !b) continue;
+
+    const d = pathData(routeWire(a.pos, a.dir, b.pos, b.dir));
+    const g = svgEl("g", { class: "wire" });
+
+    g.appendChild(svgEl("path", { d: d, class: "wire-hit" }));
+    g.appendChild(svgEl("path", {
+      d: d,
+      class: isSelected("wire", w.id) ? "wire-line selected" : "wire-line"
+    }));
+
+    g.addEventListener("click", ev => {
+      ev.stopPropagation();
+      handleWireClick(w.id);
+    });
+    wireLayer.appendChild(g);
+  }
+
+  // ---- components ----
+  for (const c of state.components) drawComponent(c);
+
+  drawOverlay();
+}
+
+function drawComponent(c) {
+  const def = DEFS[c.type];
+  const g = svgEl("g", { transform: "translate(" + (c.gx * GRID) + " " + (c.gy * GRID) + ")" });
+  g.setAttribute("class", isSelected("component", c.id) ? "component selected" : "component");
+
+  // --- symbol ---
+  if (c.type === "resistor") {
+    g.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 20, y2: 0, class: "lead" }));
+    g.appendChild(svgEl("line", { x1: 60, y1: 0, x2: 80, y2: 0, class: "lead" }));
+    g.appendChild(svgEl("rect", { x: 20, y: -13, width: 40, height: 26, rx: 3, class: "sym-body" }));
+  } else if (c.type === "vsource") {
+    g.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 24, y2: 0, class: "lead" }));
+    g.appendChild(svgEl("line", { x1: 56, y1: 0, x2: 80, y2: 0, class: "lead" }));
+    g.appendChild(svgEl("circle", { cx: 40, cy: 0, r: 16, class: "sym-body" }));
+    const minus = svgEl("text", { x: 32, y: 5, class: "sym-text", "text-anchor": "middle" });
+    minus.textContent = "\u2212";
+    g.appendChild(minus);
+    const plus = svgEl("text", { x: 48, y: 5, class: "sym-text", "text-anchor": "middle" });
+    plus.textContent = "+";
+    g.appendChild(plus);
+  } else if (c.type === "ground") {
+    g.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 14, class: "lead" }));
+    g.appendChild(svgEl("line", { x1: -17, y1: 14, x2: 17, y2: 14, class: "lead" }));
+    g.appendChild(svgEl("line", { x1: -11, y1: 22, x2: 11, y2: 22, class: "lead" }));
+    g.appendChild(svgEl("line", { x1: -5, y1: 30, x2: 5, y2: 30, class: "lead" }));
+  }
+
+  // --- label ---
+  let labelText;
+  if (c.type === "ground") {
+    labelText = c.name;
+  } else if (c.type === "resistor") {
+    labelText = c.name + " = " + fmtUnit(c.value, "\u03A9");
+  } else {
+    labelText = c.name + " = " + fmtUnit(c.value, "V");
+  }
+  const lbl = svgEl("text", {
+    x: c.type === "ground" ? 0 : 40,
+    y: c.type === "ground" ? -12 : -26,
+    class: "comp-label",
+    "text-anchor": "middle"
+  });
+  lbl.textContent = labelText;
+  g.appendChild(lbl);
+
+  // --- invisible click target over the body ---
+  const hit = c.type === "ground"
+    ? svgEl("rect", { x: -22, y: -14, width: 44, height: 54, fill: "transparent" })
+    : svgEl("rect", { x: 0, y: -18, width: 80, height: 36, fill: "transparent" });
+  g.appendChild(hit);
+
+  // --- terminals ---
+  def.terminals.forEach((t, i) => {
+    const circle = svgEl("circle", {
+      cx: t.dx * GRID,
+      cy: t.dy * GRID,
+      r: 5,
+      class: "terminal"
+    });
+    circle.addEventListener("click", ev => {
+      if (state.tool === "delete") return;   // let the click bubble to the group
+      ev.stopPropagation();
+      handleTerminalClick(c.id, i);
+    });
+    circle.addEventListener("mouseenter", () => circle.classList.add("hot"));
+    circle.addEventListener("mouseleave", () => circle.classList.remove("hot"));
+    g.appendChild(circle);
+  });
+
+  // --- clicking the component itself ---
+  g.addEventListener("click", ev => {
+    ev.stopPropagation();
+    handleComponentClick(c.id);
+  });
+
+  compLayer.appendChild(g);
+}
+
+function drawOverlay() {
+  overlayLayer.innerHTML = "";
+
+  if (state.pendingTerminal) {
+    const a = terminalInfo(state.pendingTerminal);
+    if (a) {
+      overlayLayer.appendChild(svgEl("circle", {
+        cx: a.pos.x, cy: a.pos.y, r: 8, class: "terminal-pending"
+      }));
+      if (state.mouse) {
+        overlayLayer.appendChild(svgEl("path", {
+          d: "M " + a.pos.x + " " + a.pos.y + " L " + state.mouse.x + " " + state.mouse.y,
+          class: "wire-preview"
+        }));
+      }
+    }
+  }
+}
+
+/** Redraw the schematic and the properties panel. */
+function refresh() {
+  render();
+  renderProps();
+}
+
+
+/* =========================================================================
+   SECTION H — INTERACTION HANDLERS
+   ========================================================================= */
+
+function handleTerminalClick(compId, index) {
+  const key = compId + ":" + index;
+
+  if (state.pendingTerminal === null) {
+    state.pendingTerminal = key;
+    state.mouse = null;
+    setStatus("Wire started at " + terminalLabel(key) + ". Click a second terminal to finish.");
+    render();
+    return;
+  }
+
+  if (state.pendingTerminal === key) {
+    state.pendingTerminal = null;
+    setStatus("Wire cancelled.");
+    render();
+    return;
+  }
+
+  const created = addWire(state.pendingTerminal, key);
+  const fromLabel = terminalLabel(state.pendingTerminal);
+  const toLabel = terminalLabel(key);
+  state.pendingTerminal = null;
+
+  if (created) {
+    setStatus("Connected " + fromLabel + " to " + toLabel + ".", "ok");
+  } else {
+    setStatus("Those terminals are already connected.", "error");
+  }
+  refresh();
+  clearResults();
+}
+
+function handleComponentClick(id) {
+  if (state.tool === "delete") {
+    const c = compById(id);
+    deleteComponent(id);
+    setStatus("Deleted " + (c ? c.name : "component") + ".", "ok");
+    return;
+  }
+  state.pendingTerminal = null;
+  state.selected = { kind: "component", id: id };
+  refresh();
+}
+
+function handleWireClick(id) {
+  if (state.tool === "delete") {
+    deleteWire(id);
+    setStatus("Wire deleted.", "ok");
+    return;
+  }
+  state.pendingTerminal = null;
+  state.selected = { kind: "wire", id: id };
+  refresh();
+}
+
+
+/* =========================================================================
+   SECTION I — PROPERTIES PANEL
+   ========================================================================= */
+
+function renderProps() {
+  const box = document.getElementById("props");
+  const sel = state.selected;
+
+  if (!sel) {
+    box.innerHTML = '<p class="hint">Nothing selected.<br>Click a component or a wire in the workspace.</p>';
+    return;
+  }
+
+  // ---- a wire is selected ----
+  if (sel.kind === "wire") {
+    const w = state.wires.find(x => x.id === sel.id);
+    if (!w) { box.innerHTML = ""; return; }
+    box.innerHTML =
+      '<h3>Wire <span class="muted">' + esc(w.id.toUpperCase()) + '</span></h3>' +
+      '<p class="hint">' + esc(terminalLabel(w.from)) + ' &rarr; ' + esc(terminalLabel(w.to)) + '</p>' +
+      '<button class="danger" id="delBtn">Delete wire</button>';
+    document.getElementById("delBtn").onclick = () => deleteWire(w.id);
+    return;
+  }
+
+  // ---- a component is selected ----
+  const c = compById(sel.id);
+  if (!c) { box.innerHTML = ""; return; }
+  const def = DEFS[c.type];
+
+  let html = '<h3>' + esc(c.name) +
+             ' <span class="muted">(' + esc(def.label) + ')</span></h3>';
+  html += '<div class="field"><label>Internal ID</label>' +
+          '<div class="readonly">' + esc(c.id) + '</div></div>';
+
+  if (c.type === "ground") {
+    html += '<p class="hint">A ground sets its node to 0 V. ' +
+            'Every circuit needs exactly one ground reference.</p>';
+  } else {
+    const inputLabel = c.type === "resistor" ? "Resistance" : "Voltage";
+    const step = c.type === "resistor" ? "100" : "1";
+    const min  = c.type === "resistor" ? ' min="1"' : "";
+    html += '<div class="field"><label>' + inputLabel + '</label>' +
+            '<div class="input-row">' +
+            '<input type="number" id="valueInput" value="' + c.value + '" step="' + step + '"' + min + '>' +
+            '<span class="unit">' + def.unit + '</span>' +
+            '</div></div>';
+  }
+
+  html += '<button class="danger" id="delBtn">Delete component</button>';
+  box.innerHTML = html;
+
+  // live value editing
+  const input = document.getElementById("valueInput");
+  if (input) {
+    input.addEventListener("input", () => {
+      const v = parseFloat(input.value);
+      const valid = isFinite(v) && (c.type !== "resistor" || v > 0);
+      if (valid) {
+        c.value = v;
+        render();               // only the schematic is redrawn, focus is kept
+        clearResults();
+      }
+    });
+  }
+
+  document.getElementById("delBtn").onclick = () => deleteComponent(c.id);
+}
+
+
+/* =========================================================================
+   SECTION J — LINEAR ALGEBRA (Gauss–Jordan with partial pivoting)
+   ========================================================================= */
+
+/**
+ * Solve A·x = b.  Returns the solution vector, or null if the matrix
+ * is singular (which means the circuit is not solvable / is contradictory).
+ */
+function solveLinearSystem(A, b) {
+  const n = A.length;
+  if (n === 0) return [];
+
+  // augmented matrix copy
+  const M = A.map((row, i) => row.concat([b[i]]));
+
+  for (let col = 0; col < n; col++) {
+    // find the largest pivot in this column
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) {
+      if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+    }
+    if (Math.abs(M[pivot][col]) < 1e-12) return null;  // singular
+
+    const tmp = M[col]; M[col] = M[pivot]; M[pivot] = tmp;
+
+    // eliminate this column from every other row
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = M[r][col] / M[col][col];
+      if (factor === 0) continue;
+      for (let k = col; k <= n; k++) M[r][k] -= factor * M[col][k];
+    }
+  }
+
+  const x = new Array(n);
+  for (let i = 0; i < n; i++) x[i] = M[i][n] / M[i][i];
+  return x;
+}
+
+
+/* =========================================================================
+   SECTION K — THE SIMULATOR (Modified Nodal Analysis)
+   ========================================================================= */
+
+function simulate() {
+  const errors = [];
+  const warnings = [];
+
+  /* ---------- 1. Basic validation ---------- */
+  if (state.components.length === 0) {
+    return {
+      ok: false,
+      errors: ["The workspace is empty. Add a voltage source, two resistors and a ground."],
+      warnings: []
+    };
+  }
+
+  const grounds   = state.components.filter(c => c.type === "ground");
+  const sources   = state.components.filter(c => c.type === "vsource");
+  const resistors = state.components.filter(c => c.type === "resistor");
+
+  if (grounds.length === 0) {
+    errors.push("No ground component found. A ground is required to define the 0 V reference node.");
+  }
+  if (sources.length === 0) {
+    errors.push("No DC voltage source found. Add a voltage source to drive the circuit.");
+  }
+
+  for (const c of state.components) {
+    if (c.type === "resistor" && (!isFinite(c.value) || c.value <= 0)) {
+      errors.push(c.name + ": resistance must be a positive number.");
+    }
+    if (c.type === "vsource" && !isFinite(c.value)) {
+      errors.push(c.name + ": voltage must be a number.");
+    }
+  }
+
+  if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+
+  /* ---------- 2. Group terminals into electrical nodes ---------- */
+  const uf = new UnionFind();
+  const termKeys = [];
+
+  for (const c of state.components) {
+    DEFS[c.type].terminals.forEach((_, i) => {
+      const key = c.id + ":" + i;
+      uf.makeSet(key);
+      termKeys.push(key);
+    });
+  }
+
+  // All ground terminals are the same electrical node.
+  for (let i = 1; i < grounds.length; i++) {
+    uf.union(grounds[0].id + ":0", grounds[i].id + ":0");
+  }
+
+  // Wires merge terminals.
+  for (const w of state.wires) {
+    if (uf.has(w.from) && uf.has(w.to)) uf.union(w.from, w.to);
+  }
+
+  // Assign integer node ids.
+  const nodeIdOf = new Map();     // terminal key -> node id
+  const nodeList = [];            // node objects
+  const rootToNode = new Map();
+
+  for (const key of termKeys) {
+    const root = uf.find(key);
+    let node = rootToNode.get(root);
+    if (!node) {
+      node = { id: nodeList.length, terminals: [] };
+      rootToNode.set(root, node);
+      nodeList.push(node);
+    }
+    node.terminals.push(key);
+    nodeIdOf.set(key, node.id);
+  }
+
+  const gndId = nodeIdOf.get(grounds[0].id + ":0");
+
+  /* ---------- 3. Structural checks ---------- */
+  for (const s of sources) {
+    if (nodeIdOf.get(s.id + ":0") === nodeIdOf.get(s.id + ":1")) {
+      errors.push(s.name + ": both terminals sit on the same node, i.e. the source is short-circuited.");
+    }
+  }
+  if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+
+  // Build a node graph (voltage sources and resistors are edges).
+  const adjacency = new Map();
+  nodeList.forEach(n => adjacency.set(n.id, new Set()));
+
+  for (const c of state.components) {
+    if (DEFS[c.type].terminals.length !== 2) continue;
+    const a = nodeIdOf.get(c.id + ":0");
+    const b = nodeIdOf.get(c.id + ":1");
+    if (a === b) continue;
+    adjacency.get(a).add(b);
+    adjacency.get(b).add(a);
+  }
+
+  // Breadth-first search from ground.
+  const reachable = new Set([gndId]);
+  const queue = [gndId];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const nb of adjacency.get(cur)) {
+      if (!reachable.has(nb)) { reachable.add(nb); queue.push(nb); }
+    }
+  }
+
+  const floating = nodeList.filter(n => !reachable.has(n.id));
+  if (floating.length) {
+    errors.push(
+      "Floating node(s) detected \u2014 these nodes are not connected to ground through any component: " +
+      floating.map(n => "N" + n.id + " (" + n.terminals.map(terminalLabel).join(", ") + ")").join("; ") +
+      ". Add the missing wires."
+    );
+  }
+
+  // Dangling terminals (harmless but worth reporting).
+  for (const n of nodeList) {
+    if (n.terminals.length === 1 && n.id !== gndId) {
+      warnings.push(terminalLabel(n.terminals[0]) + " is not connected to anything (dangling terminal).");
+    }
+  }
+
+  if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+
+  /* ---------- 4. Build the MNA matrix ---------- */
+  const unknowns = nodeList.filter(n => n.id !== gndId);
+  const rowOf = new Map();
+  unknowns.forEach((n, i) => rowOf.set(n.id, i));
+
+  const nU = unknowns.length;     // number of unknown node voltages
+  const nS = sources.length;      // number of voltage sources (extra unknowns)
+  const size = nU + nS;
+
+  const A = Array.from({ length: size }, () => new Array(size).fill(0));
+  const z = new Array(size).fill(0);
+
+  // --- Resistors: conductance stamp ---
+  for (const r of resistors) {
+    const a = nodeIdOf.get(r.id + ":0");
+    const b = nodeIdOf.get(r.id + ":1");
+    if (a === b) {
+      warnings.push(r.name + " is short-circuited (both terminals on the same node); no current flows through it.");
+      continue;
+    }
+    const g  = 1 / r.value;
+    const ia = rowOf.get(a);
+    const ib = rowOf.get(b);
+
+    if (ia !== undefined) A[ia][ia] += g;
+    if (ib !== undefined) A[ib][ib] += g;
+    if (ia !== undefined && ib !== undefined) {
+      A[ia][ib] -= g;
+      A[ib][ia] -= g;
+    }
+  }
+
+  // --- Voltage sources: extra row/column ---
+  sources.forEach((s, k) => {
+    const nNeg = nodeIdOf.get(s.id + ":0");   // terminal 0 is the minus side
+    const nPos = nodeIdOf.get(s.id + ":1");   // terminal 1 is the plus side
+    const row  = nU + k;
+
+    const ip   = rowOf.get(nPos);
+    const ineg = rowOf.get(nNeg);
+
+    if (ip   !== undefined) { A[ip][row]   += 1; A[row][ip]   += 1; }
+    if (ineg !== undefined) { A[ineg][row] -= 1; A[row][ineg] -= 1; }
+
+    z[row] = s.value;   // V(pos) - V(neg) = value
+  });
+
+  /* ---------- 5. Solve ---------- */
+  const solution = solveLinearSystem(A, z);
+  if (!solution) {
+    return {
+      ok: false,
+      errors: ["The circuit equations could not be solved. This usually means two ideal " +
+               "voltage sources are connected in parallel, or a source is short-circuited."],
+      warnings: warnings
+    };
+  }
+
+  /* ---------- 6. Extract results ---------- */
+  const voltage = new Map();
+  for (const n of nodeList) {
+    voltage.set(n.id, n.id === gndId ? 0 : solution[rowOf.get(n.id)]);
+  }
+
+  // Node table
+  const nodesOut = nodeList.map(n => ({
+    name: "N" + n.id,
+    isGround: n.id === gndId,
+    voltage: voltage.get(n.id),
+    terminals: n.terminals.map(terminalLabel)
+  }));
+
+  // Component table
+  const compsOut = [];
+  for (const c of state.components) {
+    if (c.type === "ground") {
+      compsOut.push({
+        name: c.name, type: "Ground", value: "\u2014",
+        current: "\u2014", note: "reference node (0 V)"
+      });
+      continue;
+    }
+
+    if (c.type === "resistor") {
+      const a = nodeIdOf.get(c.id + ":0");
+      const b = nodeIdOf.get(c.id + ":1");
+      const va = voltage.get(a);
+      const vb = voltage.get(b);
+      const i  = (va - vb) / c.value;      // positive => flows a -> b
+      const p  = i * i * c.value;
+
+      let dirText = "";
+      if (Math.abs(i) > 1e-12) dirText = i > 0 ? " (a \u2192 b)" : " (b \u2192 a)";
+
+      compsOut.push({
+        name: c.name,
+        type: "Resistor",
+        value: fmtUnit(c.value, "\u03A9"),
+        current: fmtUnit(Math.abs(i), "A") + dirText,
+        note: "\u0394V = " + fmtUnit(Math.abs(va - vb), "V") + ", P = " + fmtUnit(p, "W")
+      });
+      continue;
+    }
+
+    if (c.type === "vsource") {
+      const k = sources.indexOf(c);
+      const J = solution[nU + k];      // current flowing INTO the + terminal
+      const iOut = -J;                 // current delivered out of the + terminal
+      let dirText = "";
+      if (Math.abs(iOut) > 1e-12) dirText = iOut > 0 ? " (out of +)" : " (into +)";
+
+      compsOut.push({
+        name: c.name,
+        type: "DC source",
+        value: fmtUnit(c.value, "V"),
+        current: fmtUnit(Math.abs(iOut), "A") + dirText,
+        note: "P = " + fmtUnit(c.value * iOut, "W")
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    errors: errors,
+    warnings: warnings,
+    nodes: nodesOut,
+    components: compsOut
+  };
+}
+
+
+/* =========================================================================
+   SECTION L — RESULTS PANEL
+   ========================================================================= */
+
+function clearResults() {
+  state.lastResult = null;
+  document.getElementById("results").innerHTML =
+    '<p class="hint">Press <b>Run Simulation</b> to solve the circuit.</p>';
+}
+
+function renderResults(res) {
+  const box = document.getElementById("results");
+  let html = "";
+
+  if (res.errors.length) {
+    html += '<div class="msg error"><b>Errors</b><ul>' +
+            res.errors.map(e => "<li>" + esc(e) + "</li>").join("") + "</ul></div>";
+  }
+  if (res.warnings.length) {
+    html += '<div class="msg warn"><b>Warnings</b><ul>' +
+            res.warnings.map(e => "<li>" + esc(e) + "</li>").join("") + "</ul></div>";
+  }
+  if (!res.ok) { box.innerHTML = html; return; }
+
+  html += '<div class="msg ok"><b>Simulation successful</b></div>';
+
+  // ---- node voltages ----
+  html += "<h3>Node voltages</h3><table><thead><tr>" +
+          "<th>Node</th><th>Voltage</th><th>Terminals</th></tr></thead><tbody>";
+  for (const n of res.nodes) {
+    html += "<tr><td>" + n.name +
+            (n.isGround ? ' <span class="tag">GND</span>' : "") + "</td>" +
+            '<td class="num">' + fmtUnit(n.voltage, "V") + "</td>" +
+            '<td class="small">' + esc(n.terminals.join(", ")) + "</td></tr>";
+  }
+  html += "</tbody></table>";
+
+  // ---- components ----
+  html += "<h3>Components</h3><table><thead><tr>" +
+          "<th>Part</th><th>Value</th><th>Current</th><th>Details</th></tr></thead><tbody>";
+  for (const c of res.components) {
+    html += "<tr><td>" + esc(c.name) + "</td>" +
+            '<td class="num">' + esc(c.value) + "</td>" +
+            '<td class="num">' + esc(c.current) + "</td>" +
+            '<td class="small">' + esc(c.note) + "</td></tr>";
+  }
+  html += "</tbody></table>";
+
+  box.innerHTML = html;
+}
+
+
+/* =========================================================================
+   SECTION M — EXAMPLE CIRCUIT
+   ========================================================================= */
+
+function loadExample() {
+  // reset everything
+  state.components = [];
+  state.wires = [];
+  state.nextCompId = 1;
+  state.nextWireId = 1;
+  state.counters = { vsource: 0, resistor: 0, ground: 0 };
+  state.selected = null;
+  state.pendingTerminal = null;
+  state.mouse = null;
+
+  // V1 at grid (1,3)  -> terminals at (1,3) [minus] and (3,3) [plus]
+  const v1 = newComponent("vsource", 1, 3);
+  v1.value = 10;
+
+  // R1 at grid (6,3)  -> terminals at (6,3) and (8,3)
+  const r1 = newComponent("resistor", 6, 3);
+  r1.value = 1000;
+
+  // R2 at grid (6,8)  -> terminals at (6,8) and (8,8)
+  const r2 = newComponent("resistor", 6, 8);
+  r2.value = 1000;
+
+  // Ground at grid (1,8)
+  const gnd = newComponent("ground", 1, 8);
+
+  // Wiring:  V1+  -> R1.a ;  R1.b -> R2.b ;  R2.a -> GND ;  V1- -> GND
+  addWire(v1.id + ":1", r1.id + ":0");
+  addWire(r1.id + ":1", r2.id + ":1");
+  addWire(r2.id + ":0", gnd.id + ":0");
+  addWire(v1.id + ":0", gnd.id + ":0");
+
+  state.selected = null;
+  refresh();
+  setStatus("Example loaded: 10 V source, two 1 kΩ resistors in series, one ground. " +
+            "Press Run Simulation.", "ok");
+  clearResults();
+}
+
+function clearAll() {
+  state.components = [];
+  state.wires = [];
+  state.nextCompId = 1;
+  state.nextWireId = 1;
+  state.counters = { vsource: 0, resistor: 0, ground: 0 };
+  state.selected = null;
+  state.pendingTerminal = null;
+  state.mouse = null;
+  refresh();
+  clearResults();
+  setStatus("Workspace cleared.");
+}
+
+
+/* =========================================================================
+   SECTION N — EVENT WIRING (toolbar, SVG, keyboard)
+   ========================================================================= */
+
+function selectTool(tool) {
+  state.tool = tool;
+  state.pendingTerminal = null;
+
+  document.querySelectorAll(".tool").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tool === tool);
+  });
+
+  svg.style.cursor = DEFS[tool] ? "crosshair" : "default";
+  render();
+
+  if (tool === "wire") {
+    setStatus("Wire tool: click a terminal, then click a second terminal.");
+  } else if (DEFS[tool]) {
+    setStatus("Click on the grid (or drag the button onto it) to place a " + DEFS[tool].label + ".");
+  } else if (tool === "delete") {
+    setStatus("Delete tool: click a component or a wire to remove it.");
+  } else {
+    setStatus("Select tool: click a component or wire to edit it.");
+  }
+}
+
+// --- toolbar buttons ---
+document.querySelectorAll(".tool").forEach(btn => {
+  btn.addEventListener("click", () => selectTool(btn.dataset.tool));
+
+  // HTML5 drag & drop from the toolbar onto the workspace
+  if (btn.dataset.tool && DEFS[btn.dataset.tool]) {
+    btn.addEventListener("dragstart", ev => {
+      ev.dataTransfer.setData("text/plain", btn.dataset.tool);
+      ev.dataTransfer.effectAllowed = "copy";
+    });
+  }
+});
+
+// --- header buttons ---
+document.getElementById("runBtn").addEventListener("click", () => {
+  const res = simulate();
+  state.lastResult = res;
+  renderResults(res);
+
+  if (res.ok) {
+    setStatus("Simulation finished: " + res.nodes.length + " node(s) solved.", "ok");
+  } else {
+    setStatus("Simulation failed: " + res.errors.length + " error(s). See the results panel.", "error");
+  }
+});
+
+document.getElementById("exampleBtn").addEventListener("click", loadExample);
+document.getElementById("clearBtn").addEventListener("click", clearAll);
+
+// --- clicking the empty background of the SVG ---
+svg.addEventListener("click", ev => {
+  const p = svgPoint(ev);
+  const gx = Math.round(p.x / GRID);
+  const gy = Math.round(p.y / GRID);
+
+  if (DEFS[state.tool]) {
+    placeComponent(state.tool, gx, gy);
+    return;
+  }
+
+  // otherwise just clear the selection / cancel a pending wire
+  state.pendingTerminal = null;
+  state.selected = null;
+  refresh();
+});
+
+// --- live wire preview ---
+svg.addEventListener("mousemove", ev => {
+  if (!state.pendingTerminal) return;
+  state.mouse = svgPoint(ev);
+  drawOverlay();
+});
+
+// --- drag & drop placement ---
+svg.addEventListener("dragover", ev => ev.preventDefault());
+svg.addEventListener("drop", ev => {
+  ev.preventDefault();
+  const type = ev.dataTransfer.getData("text/plain");
+  if (!DEFS[type]) return;
+  const p = svgPoint(ev);
+  placeComponent(type, Math.round(p.x / GRID), Math.round(p.y / GRID));
+  selectTool("select");
+});
+
+// --- keyboard shortcuts ---
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") {
+    state.pendingTerminal = null;
+    state.selected = null;
+    refresh();
+    setStatus("Cancelled.");
+  }
+  if ((ev.key === "Delete" || ev.key === "Backspace") &&
+      state.selected && document.activeElement.tagName !== "INPUT") {
+    ev.preventDefault();
+    if (state.selected.kind === "component") deleteComponent(state.selected.id);
+    else deleteWire(state.selected.id);
+  }
+});
+
+
+/* =========================================================================
+   SECTION O — BOOT
+   ========================================================================= */
+
+selectTool("select");
+loadExample();
+</script>
+</body>
+</html>

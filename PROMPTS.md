@@ -1,7 +1,7 @@
 # PROMPTS.md
 
 ## My Role: Student Developer & Tester
-I used an AI assistant to write the code. However, I acted as the Tester. I ran every version, checked the physics against my hand calculations, and found the AI's bugs.
+I used an AI assistant to write the code. However, I acted as the Tester. I ran every version, checked the working against my hand calculations, and found the AI's bugs.
 
 # Phase 1: The Baseline (Assignment Sample)
 
@@ -22,3 +22,78 @@ The AI took shortcuts and the code was unusable as a real simulator. It ignored 
 ## Action Taken
 * I rejected this baseline. I realized I had to force the AI to write a real matrix solver and build a proper schematic editor, which led to Prompt 2.
 ---
+# Phase 2: Forcing a Real Solver & UI
+
+## Prompt 2
+
+> **Build a Simple DC Circuit Simulator Using HTML, CSS and JavaScript**
+> 
+> Build a single-page interactive DC circuit simulator using plain HTML, CSS and JavaScript. Do not use any external frameworks, libraries, or dependencies.
+> 
+> **1. User Interface**
+> * Display a grid-based circuit workspace.
+> * Provide a component toolbar containing: DC voltage source, Resistor, Ground, Wire.
+> * Allow users to place components on the grid using mouse clicks or drag-and-drop.
+> * Allow users to connect component terminals using wires.
+> * Display clear electrical connection points and component symbols.
+> * The components interface shall be placed at the top with a horizontal layout.
+> * The components shall be rotatable.
+> 
+> **2. Component Properties**
+> * Allow users to select a component and edit its properties.
+> * Voltage source: voltage in volts (V).
+> * Resistor: resistance in ohms (Ω).
+> * Assign unique identifiers to components and electrical nodes.
+> * Allow users to delete components and wires.
+> * Allows to rotate components
+> 
+> **3. Circuit Simulation**
+> Add a Run Simulation button that:
+> * Identifies electrically connected nodes.
+> * Uses nodal analysis (Kirchhoff's Current Law) to calculate node voltages.
+> * Calculates current through every resistor and voltage source.
+> * Uses ground as the reference node (0 V).
+> * Displays simulation results in a separate results panel.
+> * Reports errors for incomplete connections, floating nodes, or invalid component values.
+> 
+> **4. Initial Development Scope**
+> Start with the simplest working circuit:
+> * One DC voltage source (10 V).
+> * Two resistors connected in series (1 kΩ each).
+> * One ground connection.
+> 
+> The simulator should correctly calculate:
+> * Source voltage: 10 V.
+> * Intermediate node voltage: 5 V.
+> * Ground voltage: 0 V.
+> * Circuit current: 5 mA.
+> * Voltage drop across each resistor: 5 V.
+> 
+> **5. Development Approach**
+> Follow these steps in order:
+> * Step 1: Explain the application architecture and the purpose of HTML, CSS and JavaScript.
+> * Step 2: Explain how the circuit components, electrical nodes and wire connections will be represented internally.
+> * Step 3: Explain the mathematical principles and equations used in nodal analysis.
+> * Step 4: Write the complete working code in a single HTML file.
+> * Step 5: Explain the JavaScript code section by section.
+> * Step 6: Explain how to run and test the application in a web browser.
+> 
+> **6. Important Requirements**
+> * Keep the code beginner-friendly, readable and well-commented.
+> * Prioritize a working simulation over advanced features.
+> * Do not introduce unnecessary complexity.
+> * Ensure the calculated voltages and currents are mathematically correct.
+> * Do not use hardcoded simulation results; calculate them from the actual component values and connections.
+> * Keep the application architecture expandable for future support of parallel circuits, multiple voltage sources and additional components.
+> 
+> **Important:** First deliver a working baseline for one voltage source and two series resistors. Do not attempt to implement a full-featured circuit simulator in the first version.
+
+## Conclusion
+This prompt successfully forced the AI to stop using hardcoded shortcuts and build a real matrix solver. It added the required features (value editor, moving dots) and proper error handling.
+
+## Action Taken
+I saved the initial matrix solver as `code 2.html`. The math was now correct. 
+
+For `code 3.html`, I realized I didn't need to write a brand-new prompt. Instead, I simply added two lines to the existing Prompt 2 specification (demanding the toolbar be horizontal and components be rotatable). Re-running the prompt with those added lines generated `code 3.html`, which has a much better UI and the rotate/delete features.
+
+With the core solver and UI finished, the next steps are to add the final add-ons (animation polish, ghost preview, two extras,).

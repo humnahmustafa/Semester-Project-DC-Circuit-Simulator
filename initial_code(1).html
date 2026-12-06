@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DC Circuit Simulator - Baseline</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; display: flex; gap: 20px; background: #222; color: #fff; }
+        #workspace { position: relative; width: 400px; height: 400px; background: #333; border: 2px solid #555; 
+                     background-image: linear-gradient(#444 1px, transparent 1px), linear-gradient(90deg, #444 1px, transparent 1px); 
+                     background-size: 20px 20px; }
+        .component { position: absolute; width: 40px; height: 40px; background: #555; border: 2px solid #fff; 
+                     display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 10px; font-weight: bold; }
+        .v-source { border-color: #ff5555; color: #ff5555; }
+        .resistor { border-color: #55aaff; color: #55aaff; }
+        .ground { border-color: #55ff55; color: #55ff55; }
+        .wire { position: absolute; background: #aaa; }
+        #controls { display: flex; flex-direction: column; gap: 10px; width: 250px; }
+        button { padding: 10px; cursor: pointer; background: #444; color: white; border: 1px solid #777; }
+        button:hover { background: #666; }
+        #results { margin-top: 20px; border: 1px solid #777; padding: 10px; background: #111; min-height: 150px; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+    <div>
+        <h2>Circuit Workspace</h2>
+        <div id="workspace"></div>
+    </div>
+
+    <div id="controls">
+        <h3>Component Toolbar</h3>
+        <button onclick="setMode('v-source')">Place 10V Source</button>
+        <button onclick="setMode('resistor')">Place 1kΩ Resistor</button>
+        <button onclick="setMode('ground')">Place Ground</button>
+        <button onclick="setMode('wire')">Draw Wire</button>
+        <button onclick="solveCircuit()" style="background: #007700; font-weight: bold; margin-top: 10px;">RUN SIMULATION</button>
+        
+        <div id="results">
+            <strong>Results Panel</strong><br>
+            Waiting for simulation...
+        </div>
+    </div>
+
+    <script>
+        const workspace = document.getElementById('workspace');
+        let currentMode = null;
+        let components = []; 
+        let wireStart = null;
+
+        // 1. Placement Logic
+        function setMode(mode) {
+            currentMode = mode;
+            wireStart = null;
+        }
+
+        workspace.addEventListener('click', (e) => {
+            if (!currentMode) return;
+
+            // Snap to 20px grid
+            const rect = workspace.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / 20) * 20;
+            const y = Math.floor((e.clientY - rect.top) / 20) * 20;
+
+            if (currentMode === 'wire') {
+                if (!wireStart) {
+                    wireStart = { x, y };
+                } else {
+                    drawWire(wireStart.x, wireStart.y, x, y);
+                    wireStart = null;
+                }
+                return;
+            }
+
+            // Create component element
+            const div = document.createElement('div');
+            div.className = `component ${currentMode}`;
+            div.style.left = x + 'px';
+            div.style.top = y + 'px';
+            
+            let label = "";
+            if (currentMode === 'v-source') label = "10V";
+            if (currentMode === 'resistor') label = "1kΩ";
+            if (currentMode === 'ground') label = "GND";
+            
+            div.innerText = label;
+            workspace.appendChild(div);
+
+            components.push({ type: currentMode, x, y, element: div });
+            currentMode = null; // Deselect after placing
+        });
+
+        function drawWire(x1, y1, x2, y2) {
+            const wire = document.createElement('div');
+            wire.className = 'wire';
+            
+            if (x1 === x2) {
+                wire.style.left = (x1 + 19) + 'px'; // Center on grid
+                wire.style.top = Math.min(y1, y2) + 'px';
+                wire.style.width = '2px';
+                wire.style.height = Math.abs(y2 - y1) + 'px';
+            } else if (y1 === y2) {
+                wire.style.left = Math.min(x1, x2) + 'px';
+                wire.style.top = (y1 + 19) + 'px';
+                wire.style.width = Math.abs(x2 - x1) + 'px';
+                wire.style.height = '2px';
+            }
+            
+            workspace.appendChild(wire);
+        }
+
+        // 2. Nodal Analysis (Baseline Series Solver)
+        function solveCircuit() {
+            const resultsDiv = document.getElementById('results');
+            
+            // Validate that the user placed exactly 1 source, 2 resistors, and 1 ground
+            const sources = components.filter(c => c.type === 'v-source').length;
+            const resistors = components.filter(c => c.type === 'resistor').length;
+            const grounds = components.filter(c => c.type === 'ground').length;
+
+            if (sources !== 1 || resistors !== 2 || grounds !== 1) {
+                resultsDiv.innerHTML = "<span style='color:red;'>Error: Baseline version only works for exactly 1 Source, 2 Resistors, and 1 Ground.</span>";
+                return;
+            }
+
+            // Hardcoded values for the baseline circuit (1 source, 2 series resistors)
+            const V_source = 10; // Volts
+            const R1 = 1000;     // Ohms
+            const R2 = 1000;     // Ohms
+            
+            // Calculate total series resistance
+            const R_total = R1 + R2; 
+            
+            // Calculate total current using Ohm's Law (I = V/R)
+            const I_total = V_source / R_total; 
+            
+            // Calculate node voltages
+            const V_ground = 0;
+            const V_mid = I_total * R2; // Voltage drop across R2
+            const V_source_node = V_source;
+            
+            // Output to screen
+            resultsDiv.innerHTML = `
+                <strong style="color:#55ff55">Simulation Successful</strong><br><br>
+                <b>Node Voltages:</b><br>
+                Node 0 (Ground): ${V_ground} V<br>
+                Node 1 (Midpoint): ${V_mid.toFixed(2)} V<br>
+                Node 2 (Source +): ${V_source_node} V<br><br>
+                <b>Branch Currents:</b><br>
+                Total Current: ${(I_total * 1000).toFixed(2)} mA<br>
+                Current through R1: ${(I_total * 1000).toFixed(2)} mA<br>
+                Current through R2: ${(I_total * 1000).toFixed(2)} mA
+            `;
+        }
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
